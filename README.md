@@ -1,4 +1,6 @@
-# ALGAPURI RUN - Deployment Package
+# ALGAPURI RUN - Free Mobile Web Version
+
+Play for free on mobile browsers (Android/iOS) and desktop web.
 
 ## Files:
 - index.html  (game file)
