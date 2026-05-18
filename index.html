@@ -453,6 +453,9 @@ const SFX={
   enemyDie:()=>{playTone(300,'square',0.05,0.3);playTone(150,'sawtooth',0.1,0.25);playNoise(0.06,0.2);},
   levelUp:()=>{[523,659,784,1046,1318].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',0.15,0.25),i*80));},
   shoot:()=>{playTone(600,'square',0.05,0.15);playTone(400,'sawtooth',0.04,0.1);},
+  bossSpawn:()=>{[130,180,220].forEach((f,i)=>setTimeout(()=>playTone(f,'sawtooth',0.22,0.22),i*90));},
+  combo:()=>{[784,988,1174].forEach((f,i)=>setTimeout(()=>playTone(f,'triangle',0.07,0.16),i*45));},
+  levelTheme:(lvl)=>{const base=[196,220,247,262][(lvl-1)%4];playTone(base,'triangle',0.2,0.08);setTimeout(()=>playTone(base*1.5,'sine',0.15,0.07),120);}
 };
 function startMusic(){
   const notes=[130,146,164,174,196,220,246,261];let i=0;
@@ -469,6 +472,7 @@ let particles=[],camera={x:0};
 let platforms=[],enemies=[],gemItems=[],hazards=[],bullets=[],portal=null;
 let keys={},prevKeys={};
 let player={};
+let comboHits=0;
 
 // ===== PLAYER =====
 function resetPlayer(sx=60){
@@ -486,7 +490,7 @@ function buildLevel(lvl){
   // Ground
   platforms.push({x:0,y:400,w:800+lvl*400,h:50,color:window._lc[0],top:window._lc[1]});
   // Static platforms - varied patterns per level theme
-  const cnt=10+lvl*4;
+  const cnt=12+lvl*5;
   const patterns=['zigzag','staircase','wave','random','maze'];
   const pat=patterns[(lvl-1)%patterns.length];
   for(let i=0;i<cnt;i++){
@@ -500,7 +504,7 @@ function buildLevel(lvl){
     platforms.push({x,y:Math.max(110,Math.min(365,y)),w,h:18,color:window._lc[0],top:window._lc[1]});
   }
   // Moving platforms - more at higher levels, some vertical
-  const movCount=3+Math.min(lvl,8);
+  const movCount=4+Math.min(lvl,10);
   for(let i=0;i<movCount;i++){
     const x=300+i*200;
     const vertical=lvl>3&&i%3===0;
@@ -523,7 +527,7 @@ function buildLevel(lvl){
   }
   // Enemies — use face images
   const enemyTypes=['enemy1','enemy2','enemy3'];
-  for(let i=0;i<5+lvl*3;i++){
+  for(let i=0;i<7+lvl*4;i++){
     const px=platforms[1+(i%(platforms.length-1))];
     const etype=enemyTypes[i%3];
     const isBoss=(etype==='enemy3'&&lvl>=2);
@@ -541,6 +545,9 @@ function buildLevel(lvl){
       isBoss,
     });
   }
+  if(lvl>=3) SFX.bossSpawn();
+  SFX.levelTheme(lvl);
+  showFlash(`ZONE ${lvl} - ${['NEON CITY','VOID CORE','SKY MAZE','LAVA GRID'][(lvl-1)%4]}`);
   // Gems
   platforms.forEach((p,i)=>{
     if(i===0)return;
@@ -652,8 +659,10 @@ function update(){
       const ab={x:player.x+(player.attackDir>0?player.w:-36),y:player.y+4,w:36,h:player.h-8};
       if(rr(ab,e)){
         e.hp--;e.hitFlash=10;
+        comboHits++;
         spawnP(e.x+e.w/2,e.y+e.h/2,10,'#ff3366',4);
-        score+=50;
+        score+=50+Math.min(comboHits*5,150);
+        if(comboHits>0&&comboHits%4===0){SFX.combo();showFlash('COMBO x'+comboHits);}
         if(e.hp<=0){SFX.enemyDie();score+=100+(e.isBoss?300:0);spawnP(e.x+e.w/2,e.y+e.h/2,20,'#ff6600',6);gemItems.push({x:e.x+e.w/2,y:e.y,collected:false,bob:0});}
       }
     }
@@ -671,7 +680,7 @@ function update(){
     if(!g.collected&&rr(player,{x:g.x-8,y:g.y-10,w:16,h:16})){g.collected=true;gems++;score+=25;SFX.gem();spawnP(g.x,g.y,8,'#00ffcc',3);}
   });
   // Portal
-  if(portal&&rr(player,portal)){SFX.levelUp();spawnP(portal.x+portal.w/2,portal.y+portal.h/2,30,'#00ffe7',6);level++;window._curLevel=level;score+=500+level*200;buildLevel(level);resetPlayer(60);updateHUD();showFlash("LEVEL "+level+" !");}
+  if(portal&&rr(player,portal)){SFX.levelUp();spawnP(portal.x+portal.w/2,portal.y+portal.h/2,30,'#00ffe7',6);level++;window._curLevel=level;score+=500+level*200;checkBonusLife();buildLevel(level);resetPlayer(60);updateHUD();showFlash("LEVEL "+level+" !");}
   // Particles
   particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.life-=p.decay;});
   particles=particles.filter(p=>p.life>0);
@@ -683,7 +692,7 @@ function update(){
 
 function hurtPlayer(){
   if(player.invincible>0||player.dead)return;
-  player.hp--;player.invincible=90;player.vy=-7;SFX.hit();
+  player.hp--;player.invincible=90;player.vy=-7;comboHits=0;SFX.hit();
   spawnP(player.x+player.w/2,player.y+player.h/2,12,'#ff3366',5);
   if(player.hp<=0)killPlayer();
 }
@@ -696,7 +705,7 @@ function killPlayer(){
 function respawn(){if(lives<=0)return;resetPlayer(60);player.hp=2;}
 // Bonus life every 5 levels
 let lastBonusLevel=0;
-function checkBonusLife(){if(level>0&&level%5===0&&level!==lastBonusLevel){lastBonusLife=level;lives=Math.min(lives+1,9);showFlash("BONUS LIFE! ❤");SFX.levelUp();updateHUD();}}
+function checkBonusLife(){if(level>0&&level%5===0&&level!==lastBonusLevel){lastBonusLevel=level;lives=Math.min(lives+1,9);showFlash('BONUS LIFE! ❤');SFX.levelUp();updateHUD();}}
 function updateHUD(){
   document.getElementById('scoreVal').textContent=score;
   document.getElementById('levelVal').textContent=level;
